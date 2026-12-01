@@ -1,14 +1,15 @@
+## F4_API_Contract.md
+
+```markdown
 # F4_API_Contract.md
 
-# F4 — File Upload API Contract
+# F4 — File Upload & Datasets API Contract
 
 ## 1. Назначение
 
-API предназначен для загрузки CSV- и JSON-файлов в систему Data Quality Analyzer.
+API предназначен для загрузки CSV- и JSON-файлов в систему Data Quality Analyzer, получения списка загруженных датасетов и их удаления вместе со связанными данными.
 
-Backend принимает файл, проверяет его, читает данные, сохраняет датасет и возвращает его метаданные.
-
-## 2. Endpoint
+## 2. Загрузка датасета
 
 `POST /api/datasets`
 
@@ -21,14 +22,7 @@ Backend принимает файл, проверяет его, читает д�
 | `file` | File | Да | CSV- или JSON-файл |
 | `name` | string | Да | Название датасета |
 
-Пример:
-
-```http
-POST /api/datasets
-Content-Type: multipart/form-data
-```
-
-## 3. Ограничения
+### Ограничения
 
 - Форматы: CSV, JSON.
 - Максимальный размер: 20 МБ.
@@ -39,7 +33,7 @@ Content-Type: multipart/form-data
 
 Пустые файлы, некорректный JSON, некорректный CSV и неподдерживаемые форматы отклоняются.
 
-## 4. Успешный ответ
+### Успешный ответ
 
 HTTP `201 Created`
 
@@ -47,105 +41,143 @@ HTTP `201 Created`
 {
   "id": 1,
   "name": "Продажи за месяц",
+  "original_filename": "sales.csv",
   "source_type": "csv",
   "row_count": 1500,
   "columns": [
     "product",
     "price",
     "quantity"
-  ]
+  ],
+  "has_cleaned": false,
+  "created_at": "2026-11-27T15:00:00Z"
 }
-```
+Поле	Тип	Описание
+id	integer	ID датасета
+name	string	Название датасета
+original_filename	string	Исходное имя загруженного файла
+source_type	string	csv или json
+row_count	integer	Количество строк
+columns	array of strings	Названия столбцов
+has_cleaned	boolean	Готова ли очищенная версия датасета для экспорта (при загрузке false)
+created_at	string	Дата и время загрузки (ISO 8601 UTC)
+3. Получение списка датасетов
+GET /api/datasets
 
-Описание полей:
+Единый endpoint проекта для получения списка всех загруженных датасетов.
 
-| Поле | Тип | Описание |
-|---|---|---|
-| `id` | integer | ID датасета |
-| `name` | string | Название датасета |
-| `source_type` | string | `csv` или `json` |
-| `row_count` | integer | Количество строк |
-| `columns` | array of strings | Названия столбцов |
+Успешный ответ: HTTP 200 OK
 
-## 5. Ошибки
+json
+{
+  "items": [
+    {
+      "id": 1,
+      "name": "Продажи за месяц",
+      "original_filename": "sales.csv",
+      "source_type": "csv",
+      "row_count": 1500,
+      "columns": [
+        "product",
+        "price",
+        "quantity"
+      ],
+      "has_cleaned": false,
+      "created_at": "2026-11-27T15:00:00Z"
+    }
+  ],
+  "total": 1
+}
+Если загруженных датасетов нет:
 
+json
+{
+  "items": [],
+  "total": 0
+}
+4. Удаление датасета и очистка связанных данных
+DELETE /api/datasets/{id}
+
+Назначение: полностью удалить датасет и все связанные с ним данные из системы.
+
+Успешный ответ: HTTP 200 OK
+
+json
+{
+  "ok": true
+}
+Поведение при удалении (каскадная очистка)
+При удалении одного датасета Backend обязан полностью удалить без «сиротских» записей:
+
+запись из таблицы datasets;
+
+файл данных data/uploads/{id}.pkl и файл очищенных данных (если создавался);
+
+пользовательские правила валидации этого датасета (validation_rules);
+
+все запуски проверки качества (validation_runs) и найденные проблемы (validation_issues);
+
+связанные кэши, если они хранятся отдельно.
+
+5. Ошибки
 Все ошибки возвращаются в общем формате проекта.
 
-### Некорректный файл или данные
+Некорректный файл или данные
+HTTP 400 Bad Request
 
-HTTP `400 Bad Request`
-
-```json
+json
 {
   "error": {
     "code": "validation_error",
     "message": "Invalid file or dataset"
   }
 }
-```
+Датасет не найден
+HTTP 404 Not Found
 
-### Превышен размер файла
+json
+{
+  "error": {
+    "code": "not_found",
+    "message": "Dataset not found"
+  }
+}
+Превышен размер файла
+HTTP 413 Payload Too Large
 
-HTTP `413 Payload Too Large`
-
-```json
+json
 {
   "error": {
     "code": "file_too_large",
     "message": "File size exceeds 20 MB"
   }
 }
-```
+Превышено количество строк
+HTTP 400 Bad Request
 
-### Превышено количество строк
-
-HTTP `400 Bad Request`
-
-```json
+json
 {
   "error": {
     "code": "row_limit_exceeded",
     "message": "Dataset exceeds 100000 rows"
   }
 }
-```
-
-## 6. Сохранение данных
-
+6. Сохранение данных
 После успешной загрузки Backend:
 
-1. Проверяет файл.
-2. Определяет формат.
-3. Читает данные.
-4. Проверяет количество строк.
-5. Сохраняет данные в `data/uploads/{id}.pkl`.
-6. Сохраняет метаданные в таблицу `datasets`.
-7. Создаёт событие в таблице `events`.
+Проверяет файл.
 
-Метаданные датасета должны содержать:
-- `id`;
-- `name`;
-- `original_filename`;
-- `source_type`;
-- `file_path`;
-- `row_count`;
-- `columns_json`;
-- `created_at`.
+Определяет формат.
 
-## 7. Границы F4
+Читает данные.
 
-В F4 не входят:
-- предпросмотр строк датасета;
-- проверка качества данных;
-- поиск пропусков и дубликатов;
-- пользовательские правила;
-- графики и отчёты;
-- экспорт.
+Проверяет количество строк.
 
-Эти функции реализуются отдельно.
+Сохраняет данные в data/uploads/{id}.pkl.
 
-## 8. Связь с другими функциями
+Сохраняет метаданные в таблицу datasets (id, name, original_filename, source_type, file_path, row_count, columns_json, has_cleaned, cleaned_file_path, created_at).
 
-F4 создаёт датасет, который в дальнейшем используется другими функциями кейса №5.
+Создаёт событие в таблице events.
 
-F4 не должен реализовывать функциональность следующих этапов самостоятельно.
+7. Границы F4
+В F4 не входят: предпросмотр строк, проверка качества, поиск пропусков/дубликатов, пользовательские правила, графики, отчёты и экспорт.
