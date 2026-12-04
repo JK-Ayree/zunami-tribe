@@ -35,6 +35,10 @@ json
   "status": "unknown",
   "last_seen_at": null
 }
+
+- `name` — 1–100 символов.
+- `description` — до 500 символов (опционально).
+
 Важно:
 
 name — обязательное поле.
