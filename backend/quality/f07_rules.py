@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -81,6 +82,10 @@ def check_rule_params(rule_type, params):
             return "Field values must be an array"
         if len(params["values"]) == 0:
             return "Array values cannot be empty"
+        try:
+            re.compile(params["pattern"])
+        except re.error:
+            return "Invalid regex pattern"
         return None
 
     if rule_type == "data_type":
@@ -117,7 +122,7 @@ def check_dataset_and_column(conn, dataset_id, column_name):
     return None
 
 
-@router.post("/api/datasets/{dataset_id}/rules", status_code=201)
+@router.post("/datasets/{dataset_id}/rules", status_code=201)
 def create_rule(dataset_id: int, rule_data: RuleCreate):
     params = rule_data.params or {}
 
@@ -159,7 +164,7 @@ def create_rule(dataset_id: int, rule_data: RuleCreate):
     return response_object
 
 
-@router.get("/api/datasets/{dataset_id}/rules")
+@router.get("/datasets/{dataset_id}/rules")
 def get_rules(dataset_id: int):
     with db() as conn:
         dataset_row = conn.execute(
@@ -186,7 +191,7 @@ def get_rules(dataset_id: int):
     }
 
 
-@router.put("/api/validation-rules/{rule_id}")
+@router.put("/validation-rules/{rule_id}")
 def update_rule(rule_id: int, rule_data: RuleUpdate):
     allowed_rule_types = [
         "not_null", "unique", "range", "regex", "allowed_values", "data_type"
@@ -237,7 +242,7 @@ def update_rule(rule_id: int, rule_data: RuleUpdate):
     return response_object
 
 
-@router.delete("/api/validation-rules/{rule_id}")
+@router.delete("/validation-rules/{rule_id}")
 def delete_rule(rule_id: int):
     with db() as conn:
         rule_row = conn.execute(
