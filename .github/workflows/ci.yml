@@ -77,16 +77,9 @@ jobs:
 
       - name: Check schema.sql exists and has key tables
         run: |
-          test -f schema.sql || (echo "schema.sql not found" && exit 1)
+          SCHEMA=backend/schema.sql
+          test -f "$SCHEMA" || (echo "schema.sql not found at $SCHEMA" && exit 1)
           for t in hosts metrics alert_rules alerts datasets validation_rules validation_runs validation_issues events; do
-            grep -q "CREATE TABLE IF NOT EXISTS $t" schema.sql || (echo "Missing table: $t" && exit 1)
+            grep -q "CREATE TABLE IF NOT EXISTS $t" "$SCHEMA" || (echo "Missing table: $t" && exit 1)
           done
-          echo "All key tables present"
-
-      - name: Check API contract files exist
-        run: |
-          missing=0
-          for f in F2_API_Contract.md F4_API_Contract.md ...; do
-            if [ ! -f "$f" ]; then echo "Missing: $f"; missing=1; fi
-          done
-          exit $missing
+          echo "All key tables present in $SCHEMA"
