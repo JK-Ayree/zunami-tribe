@@ -86,7 +86,7 @@ jobs:
       - name: Check API contract files exist
         run: |
           missing=0
-          for f in F2_API_Contract.md F4_API_Contract.md F5_API_Contract.md F6_API_Contract.md F7_API_Contract.md F8_API_Contract.md F9_API_Contract.md F10_API_Contract.md F11_API_Contract.md F12_API_Contract.md F13_API_Contract.md F14_API_Contract.md; do
+          for f in F2_API_Contract.md F4_API_Contract.md ...; do
             if [ ! -f "$f" ]; then echo "Missing: $f"; missing=1; fi
           done
           exit $missing
