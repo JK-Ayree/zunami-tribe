@@ -87,7 +87,7 @@ def get_rows(
     # --- 5. Фильтрация («содержит», без учёта регистра) ---
     if filter_col is not None and filter_value is not None and filter_value != "":
         series = df[filter_col].astype("string")
-        mask = series.str.contains(str(filter_value), case=False, na=False)
+        mask = series.str.contains(str(filter_value), case=False, na=False, regex=False)
         df = df[mask]
 
     # --- 6. Сортировка (пустые значения всегда в конце) ---
