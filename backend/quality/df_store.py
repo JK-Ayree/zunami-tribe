@@ -1,16 +1,6 @@
-"""Хранилище датасетов: чтение метаданных из БД и загрузка файла в DataFrame.
-
-Файл был пуст — реализован минимально по потребностям F5.
-Не дублирует загрузку файлов (это задача F4) и не переписывает схему:
-данные о датасетах читаются из таблицы `datasets` через backend.db.
-
-Используется F5 (строки) и может переиспользоваться F7/F11/F12.
-"""
-
-import json
 """Хранилище DataFrame датасетов в data/uploads/.
 
-Публичный интерфейс для F5, F10-F13:
+Публичный интерфейс для F4, F5, F10-F13:
 
     from backend.quality import df_store
     df = df_store.load_df(dataset_id)                # исходные данные
@@ -19,6 +9,7 @@ import json
 
 load_df бросает FileNotFoundError, если файла нет.
 """
+import json
 import logging
 from pathlib import Path
 
@@ -65,13 +56,7 @@ def get_dataset(dataset_id):
     if not file_path.exists():
         return None
 
-    if meta["source_type"] == "csv":
-        return pd.read_csv(file_path)
-    if meta["source_type"] == "json":
-        return pd.read_json(file_path)
-
-    raise ValueError(f"Unsupported source_type: {meta['source_type']}")
-from backend.config import ROOT, UPLOAD_DIR
+    return pd.read_pickle(file_path)
 
 log = logging.getLogger("app")
 
