@@ -20,6 +20,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from backend.core.f03_events import add_event
 from backend.db import db
+from backend.errors import ApiError
 from backend.quality import df_store
 
 log = logging.getLogger("app")
@@ -131,7 +132,7 @@ def _parse_file(source_type: str, raw: bytes) -> pd.DataFrame:
     if len(df) == 0:
         raise _bad_request("В файле нет строк с данными")
     if len(df) > MAX_ROWS:
-        raise _bad_request(f"Слишком много строк: {len(df)}, максимум {MAX_ROWS}")
+        raise ApiError("row_limit_exceeded", "Dataset exceeds 100000 rows", 400)
 
     df.columns = [str(c) for c in df.columns]
     return df
@@ -172,7 +173,7 @@ def upload_dataset(
     original_filename = Path(file.filename.replace("\\", "/")).name
     source_type = ALLOWED_EXTENSIONS.get(Path(original_filename).suffix.lower())
     if source_type is None:
-        raise HTTPException(status_code=415, detail="Неподдерживаемый формат файла: разрешены только .csv и .json")
+        raise _bad_request("Неподдерживаемый формат файла: разрешены только .csv и .json")
 
     dataset_name = name.strip() or Path(original_filename).stem
     if len(dataset_name) > MAX_NAME_LEN:
@@ -223,7 +224,7 @@ def list_datasets():
     return {"items": items, "total": len(items)}
 
 
-@router.delete("/datasets/{dataset_id}", status_code=204)
+@router.delete("/datasets/{dataset_id}")
 def delete_dataset(dataset_id: int):
     """Удаляет датасет; validation_rules/runs/issues удаляются каскадом (ON DELETE CASCADE)."""
     with db() as conn:
@@ -234,3 +235,4 @@ def delete_dataset(dataset_id: int):
         add_event(None, "info", f"Удалён датасет «{row['name']}»", source=EVENT_SOURCE, conn=conn)
     # Файлы удаляем после успешного коммита.
     df_store.delete_files(dataset_id)
+    return {"ok": True}
