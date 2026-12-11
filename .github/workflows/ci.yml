@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  backend:
+    name: Backend (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi uvicorn pytest httpx
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Check imports (каждый модуль должен импортироваться)
+        run: |
+          python -c "
+          import importlib, sys
+          modules = [
+              'backend.main',
+              'backend.config',
+              'backend.db',
+              'backend.errors',
+          ]
+          for m in modules:
+              importlib.import_module(m)
+              print(f'{m}: ok')
+          "
+
+      - name: Init DB and run health check
+        run: |
+          python -c "
+          from backend.db import init_db
+          init_db()
+          print('DB initialized')
+          "
+
+      - name: Run tests (если есть)
+        run: |
+          if [ -d tests ]; then pytest -q; else echo 'No tests dir, skipping'; fi
+
+  frontend:
+    name: Frontend (JS syntax)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check JS syntax
+        run: |
+          if [ -d frontend/js ]; then
+            find frontend/js -name '*.js' -print0 | xargs -0 -n1 node --check
+            echo 'JS syntax ok'
+          else
+            echo 'No frontend/js, skipping'
+          fi
+
+  contracts:
+    name: Contracts sanity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check schema.sql exists and has key tables
+        run: |
+          test -f schema.sql || (echo "schema.sql not found" && exit 1)
+          for t in hosts metrics alert_rules alerts datasets validation_rules validation_runs validation_issues events; do
+            grep -q "CREATE TABLE IF NOT EXISTS $t" schema.sql || (echo "Missing table: $t" && exit 1)
+          done
+          echo "All key tables present"
+
+      - name: Check API contract files exist
+        run: |
+          missing=0
+          for f in F2_API_Contract.md F4_API_Contract.md F5_API_Contract.md F6_API_Contract.md F7_API_Contract.md F8_API_Contract.md F9_API_Contract.md F10_API_Contract.md F11_API_Contract.md F12_API_Contract.md F13_API_Contract.md F14_API_Contract.md; do
+            if [ ! -f "$f" ]; then echo "Missing: $f"; missing=1; fi
+          done
+          exit $missing
