@@ -30,12 +30,14 @@ def _clean_cell(value):
     """Пустые значения и NaN превращает в null (None)."""
     if value is None:
         return None
-    if isinstance(value, float) and math.isnan(value):
-        return None
-    if value is pd.NaT:
+    if isinstance(value, (list, dict)):
+        return value
+    if pd.isna(value):
         return None
     if isinstance(value, pd.Timestamp):
         return value.isoformat()
+    if hasattr(value, "item"):
+        return value.item()
     return value
 
 
