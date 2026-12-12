@@ -21,20 +21,14 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install fastapi uvicorn pytest httpx
+          pip install fastapi uvicorn pytest httpx pandas python-multipart
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      - name: Check imports (каждый модуль должен импортироваться)
+      - name: Check imports (базовый каркас)
         run: |
           python -c "
-          import importlib, sys
-          modules = [
-              'backend.main',
-              'backend.config',
-              'backend.db',
-              'backend.errors',
-          ]
-          for m in modules:
+          import importlib
+          for m in ['backend.main', 'backend.config', 'backend.db', 'backend.errors']:
               importlib.import_module(m)
               print(f'{m}: ok')
           "
@@ -42,9 +36,16 @@ jobs:
       - name: Init DB and run health check
         run: |
           python -c "
-          from backend.db import init_db
-          init_db()
-          print('DB initialized')
+          from fastapi.testclient import TestClient
+          from backend.main import app
+          with TestClient(app) as client:
+              res = client.get('/api/health')
+              assert res.status_code == 200, res.text
+              data = res.json()
+              print('Health:', data)
+              assert data['db'] == 'ok', data
+              failed = [m for m, s in data['modules'].items() if s == 'failed']
+              assert not failed, f'Failed modules: {failed}'
           "
 
       - name: Run tests (если есть)
@@ -64,7 +65,9 @@ jobs:
       - name: Check JS syntax
         run: |
           if [ -d frontend/js ]; then
+            echo '{"type":"module"}' > frontend/package.json
             find frontend/js -name '*.js' -print0 | xargs -0 -n1 node --check
+            rm -f frontend/package.json
             echo 'JS syntax ok'
           else
             echo 'No frontend/js, skipping'

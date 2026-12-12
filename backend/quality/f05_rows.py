@@ -30,12 +30,14 @@ def _clean_cell(value):
     """Пустые значения и NaN превращает в null (None)."""
     if value is None:
         return None
-    if isinstance(value, float) and math.isnan(value):
-        return None
-    if value is pd.NaT:
+    if isinstance(value, (list, dict)):
+        return value
+    if pd.isna(value):
         return None
     if isinstance(value, pd.Timestamp):
         return value.isoformat()
+    if hasattr(value, "item"):
+        return value.item()
     return value
 
 
@@ -87,7 +89,7 @@ def get_rows(
     # --- 5. Фильтрация («содержит», без учёта регистра) ---
     if filter_col is not None and filter_value is not None and filter_value != "":
         series = df[filter_col].astype("string")
-        mask = series.str.contains(str(filter_value), case=False, na=False)
+        mask = series.str.contains(str(filter_value), case=False, na=False, regex=False)
         df = df[mask]
 
     # --- 6. Сортировка (пустые значения всегда в конце) ---

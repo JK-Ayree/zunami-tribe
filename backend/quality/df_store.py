@@ -12,7 +12,7 @@ load_df бросает FileNotFoundError, если файла нет.
 import json
 import logging
 from pathlib import Path
-
+from backend.config import ROOT, UPLOAD_DIR
 import pandas as pd
 
 from backend.db import db
@@ -52,11 +52,20 @@ def get_dataset(dataset_id):
     if meta is None:
         raise ValueError(f"Dataset {dataset_id} not found")
 
-    file_path = Path(meta["file_path"])
+    raw_path = Path(meta["file_path"]) if meta["file_path"] else path_for(dataset_id)
+    file_path = raw_path if raw_path.is_absolute() else (ROOT / raw_path)
     if not file_path.exists():
         return None
 
-    return pd.read_pickle(file_path)
+    suffix = file_path.suffix.lower()
+    if suffix == ".pkl":
+        return pd.read_pickle(file_path)
+    if suffix == ".csv":
+        return pd.read_csv(file_path)
+    if suffix == ".json":
+        return pd.read_json(file_path)
+
+    raise ValueError(f"Unsupported file format: {suffix}")
 
 log = logging.getLogger("app")
 
