@@ -73,6 +73,10 @@ def check_rule_params(rule_type, params):
             return "Field pattern must be a string"
         if params["pattern"] == "":
             return "Field pattern cannot be empty"
+        try:
+            re.compile(params["pattern"])
+        except re.error:
+            return "Invalid regex pattern"
         return None
 
     if rule_type == "allowed_values":
@@ -82,10 +86,6 @@ def check_rule_params(rule_type, params):
             return "Field values must be an array"
         if len(params["values"]) == 0:
             return "Array values cannot be empty"
-        try:
-            re.compile(params["pattern"])
-        except re.error:
-            return "Invalid regex pattern"
         return None
 
     if rule_type == "data_type":
