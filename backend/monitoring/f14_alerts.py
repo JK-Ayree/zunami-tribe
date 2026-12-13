@@ -30,7 +30,9 @@ OPERATOR_LABELS = {
 _stop_event = threading.Event()
 _thread: threading.Thread | None = None
 _state_lock = threading.Lock()
-_manually_resolved: set[tuple[int, int]] = set()
+# Ключ threshold — (host_id: int, rule_id: int).
+# Ключ offline   — ("offline", host_id: int). Префикс-строка, чтобы не пересекаться.
+_manually_resolved: set[tuple] = set()
 
 
 def _now_iso() -> str:
@@ -123,7 +125,7 @@ def _check_offline_hosts(conn) -> None:
     threshold = now - timedelta(seconds=OFFLINE_THRESHOLD_SEC)
 
     hosts = conn.execute(
-        "SELECT id, status, last_seen_at FROM hosts WHERE last_seen_at IS NOT NULL"
+        "SELECT id, name, status, last_seen_at FROM hosts WHERE last_seen_at IS NOT NULL"
     ).fetchall()
 
     for host in hosts:
@@ -139,15 +141,22 @@ def _check_offline_hosts(conn) -> None:
         ).fetchone()
 
         if last_seen < threshold:
+            # Хост недоступен
             if host["status"] != "offline":
                 conn.execute("UPDATE hosts SET status = 'offline' WHERE id = ?", (host_id,))
             if active is None:
+                with _state_lock:
+                    if ("offline", host_id) in _manually_resolved:
+                        continue
                 conn.execute(
                     "INSERT INTO alerts (host_id, rule_id, kind, status, message, severity, started_at) "
                     "VALUES (?, NULL, 'offline', 'firing', ?, 'high', ?)",
-                    (host_id, "Хост недоступен более 30 секунд", _now_iso()),
+                    (host_id, f"Хост {host['name']} недоступен более 30 секунд", _now_iso()),
                 )
         else:
+            # Хост снова на связи — снимаем блокировку ручного resolve
+            with _state_lock:
+                _manually_resolved.discard(("offline", host_id))
             if host["status"] == "online" and active is not None:
                 conn.execute(
                     "UPDATE alerts SET status = 'resolved', resolved_at = ? WHERE id = ?",
@@ -245,8 +254,12 @@ def resolve_alert(alert_id: int):
             (_now_iso(), alert_id),
         )
 
+        
         if row["kind"] == "threshold" and row["rule_id"] is not None:
             with _state_lock:
                 _manually_resolved.add((row["host_id"], row["rule_id"]))
+        elif row["kind"] == "offline":
+            with _state_lock:
+                _manually_resolved.add(("offline", row["host_id"]))
 
         return {"ok": True}
