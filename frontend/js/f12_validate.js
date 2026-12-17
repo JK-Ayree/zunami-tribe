@@ -545,3 +545,12 @@ export const view = {
     dispose = undefined;
   },
 };
+
+import { createExportPanel } from "./f13_export.js";
+
+// Внутри mount(root) рядом с результатами проверки:
+const exportPanel = createExportPanel();
+root.append(exportPanel.node); // или положить в контейнер рядом со сводкой
+
+// Когда пользователь выбрал датасет или завершилась проверка:
+exportPanel.update({ runId: currentRunId, dataset: currentDataset });

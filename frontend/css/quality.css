@@ -1607,3 +1607,6 @@
     margin-top: 0;
   }
 }
+
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.export-panel { margin: 12px 0; }
